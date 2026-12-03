@@ -13,6 +13,28 @@ export function measureUnit(inputs: DomainInputState): MeasureUnit {
   return u.startsWith("c") ? "cm" : "in";
 }
 
+/**
+ * Waist ÷ height to two decimals, halves up, worked on the entered digits the way the backend
+ * scores it (App\Scoring\V2\Decimal::ratio). Floating point would show 29.7 ÷ 60 as 0.49 while the
+ * score uses 0.50, the other side of the 0.50 band edge.
+ */
+export function ratioHalfUp(a: number, b: number): string | null {
+  const places = Math.max(...[a, b].map((x) => (String(x).split(".")[1] ?? "").length));
+  const scale = 10 ** places;
+  const top = Math.round(a * scale);
+  const bottom = Math.round(b * scale);
+  if (!(bottom > 0) || top < 0) return null;
+  const hundredths = Math.floor((Math.floor((top * 1000) / bottom) + 5) / 10);
+  return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")}`;
+}
+
+/** Inches as feet and inches, to the nearest half inch: 64 → "5 ft 4 in". */
+export function feetAndInches(inches: number): string {
+  const halves = Math.round(inches * 2);
+  const feet = Math.floor(halves / 24);
+  return `${feet} ft ${(halves - feet * 24) / 2} in`;
+}
+
 const QUALITY: FieldOption[] = [
   { key: "very good", label: "Very good" },
   { key: "good", label: "Good" },
@@ -57,7 +79,7 @@ const protocols: Protocol[] = [
     stepTitle: "The protocol",
     howTo: [
       "Ask about heart medication, a pacemaker or an irregular heartbeat: Yes, No or Not sure. Yes and Not sure are recorded, not scored.",
-      "Seated and at rest, before any breathwork: a two-minute HRV reading from the wrist strap, as RMSSD in milliseconds. Record the seated resting heart rate twice; it is not scored.",
+      "Seated and at rest, before any breathwork: a two-minute HRV reading from the wrist strap, as RMSSD, entered in seconds (1 second = 1,000 milliseconds). Record the seated resting heart rate twice; it is not scored.",
       "Answer the two sleep questions about the past month.",
     ],
     form: { handle: "protocol_i_nervous_system" },
@@ -66,7 +88,25 @@ const protocols: Protocol[] = [
       {
         title: "Heart",
         fields: [
-          { handle: "hrv_ms", kind: "number", label: "HRV (RMSSD)", unit: "ms", min: 1, max: 300, step: 1, placeholder: "32", width: "half" },
+          // Typed in seconds; kept and sent as hrv_ms in milliseconds, which the backend validates (1–300) and scores.
+          {
+            handle: "hrv_ms",
+            kind: "number",
+            label: "HRV (RMSSD)",
+            opt: "optional",
+            unit: "seconds",
+            scale: 1000,
+            min: 0.001,
+            max: 0.3,
+            step: 0.001,
+            placeholder: "0.032",
+            width: "half",
+            callout: "1 second = 1,000 milliseconds, so 32 ms is 0.032 seconds.",
+            echo: (i) => {
+              const ms = num(i.hrv_ms);
+              return ms === null ? null : `Sent as ${Math.round(ms * 1000) / 1000} milliseconds`;
+            },
+          },
           {
             handle: "hr_not_scored",
             kind: "select",
@@ -96,8 +136,10 @@ const protocols: Protocol[] = [
         ],
       },
     ],
-    // The HRV reading is the test: the seated resting heart rate is recorded only and does not stand in for it.
-    complete: (i) => (num(i.hrv_ms) !== null || has(i.hr_not_scored)) && num(i.sleep_hours) !== null && has(i.sleep_quality),
+    // Required as on the 21 November import sheet (the columns filled for every guest), except the HRV
+    // reading: optional here (3 December), with no reason needed. Without it the area is not scored.
+    complete: (i) => num(i.sleep_hours) !== null && has(i.sleep_quality),
+    unscoredBecause: (i) => (num(i.hrv_ms) === null && !has(i.hr_not_scored) ? "no HRV reading" : null),
   },
   {
     id: "movement",
@@ -199,7 +241,19 @@ const protocols: Protocol[] = [
             ],
           },
           { handle: "waist_at_navel", kind: "number", label: "Waist", width: "third", byUnit: { in: { min: 18, max: 80, placeholder: "31" }, cm: { min: 45, max: 205, placeholder: "79" } } },
-          { handle: "height", kind: "number", label: "Height", width: "third", byUnit: { in: { min: 48, max: 84, placeholder: "65" }, cm: { min: 120, max: 215, placeholder: "165" } } },
+          {
+            handle: "height",
+            kind: "number",
+            label: "Height",
+            width: "third",
+            byUnit: { in: { min: 48, max: 84, placeholder: "65" }, cm: { min: 120, max: 215, placeholder: "165" } },
+            // Read back in feet and inches, so 5 ft 4 in typed as 54 shows up as 4 ft 6 in.
+            echo: (i) => {
+              const h = num(i.height);
+              if (h === null) return null;
+              return measureUnit(i) === "cm" ? `About ${feetAndInches(h / 2.54)}` : `That is ${feetAndInches(h)}`;
+            },
+          },
         ],
       },
       {
@@ -245,7 +299,7 @@ const protocols: Protocol[] = [
         compute: (i) => {
           const w = num(i.waist_at_navel);
           const h = num(i.height);
-          return w !== null && h !== null && h > 0 ? (w / h).toFixed(2) : null;
+          return w !== null && h !== null && h > 0 ? ratioHalfUp(w, h) : null;
         },
       },
     ],

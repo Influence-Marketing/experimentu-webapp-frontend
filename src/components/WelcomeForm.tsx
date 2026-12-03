@@ -7,7 +7,9 @@ import { captureAttribution } from "@/lib/attribution";
 import { isKiosk } from "@/lib/kiosk";
 import { memberSignInHref } from "@/lib/member-navigation";
 import { checkRetest, LEAD_FORM, requestRetestLink, submitForm } from "@/lib/api/statamic";
+import { retestAgeCheck } from "@/lib/checks";
 import { intakeComplete, isEmail } from "@/lib/storage";
+import { CheckNote } from "./CheckNote";
 import { PageDialog, type LegalPageSlug } from "./PageDialog";
 import { RecaptchaCheckbox, type RecaptchaHandle } from "./RecaptchaCheckbox";
 import { retestNotice, SubmissionNoticeDialog, type SubmissionNotice } from "./SubmissionNoticeDialog";
@@ -120,6 +122,8 @@ export function WelcomeForm() {
   const [captchaPassed, setCaptchaPassed] = useState(false);
   const [retestCheck, setRetestCheck] = useState<RetestCheckState | null>(null);
   const [retestLink, setRetestLink] = useState<RetestLinkState | null>(null);
+  /** The key of the age check the guest ticked as correct (lib/checks: a changed age asks again). */
+  const [ageConfirmed, setAgeConfirmed] = useState<string | null>(null);
   const latestCheck = useRef<string | null>(null);
   const captcha = useRef<RecaptchaHandle>(null);
   const p = flow.participant;
@@ -133,9 +137,13 @@ export function WelcomeForm() {
   // email alone: the guest asks for the link by email and opens the retest from it.
   const needsLink = needsRetestCheck && check?.status === "open" && check.linkRequired === true;
   const link = retestLink?.email === emailKey(p.email) ? retestLink : null;
+  // A Week-8 age against the Baseline age the retest link brought: the same, or a year more.
+  const ageCheck = p.phase === "week8" ? retestAgeCheck(p.age, flow.retestBaselineAge) : null;
+  const ageOk = !ageCheck || ageConfirmed === ageCheck.key;
   const ready =
     flowReady && !memberError &&
     intakeComplete(p) &&
+    ageOk &&
     (!needsRetestCheck || (check?.status === "open" && !needsLink)) &&
     (RECAPTCHA_SITE_KEY ? captchaToken != null : captchaPassed);
 
@@ -353,6 +361,14 @@ export function WelcomeForm() {
             ariaLabel="Age in years"
           />
           <FieldError message={fieldErrors.age} />
+          {ageCheck ? (
+            <CheckNote
+              check={ageCheck}
+              confirmed={ageConfirmed === ageCheck.key}
+              onConfirm={(key, yes) => setAgeConfirmed(yes ? key : null)}
+              onFix={(patch) => update({ age: typeof patch.age === "number" ? patch.age : p.age })}
+            />
+          ) : null}
         </div>
         <div className="field-block">
           <span className="field-label" id="lead-sex-label">
@@ -424,6 +440,10 @@ export function WelcomeForm() {
         {formError ? (
           <p className="form-error" role="alert">
             {formError}
+          </p>
+        ) : !ageOk ? (
+          <p className="form-warning" role="status">
+            Check your age above: fix it, or tick “It’s correct as entered”.
           </p>
         ) : null}
         <div className="btn-row">

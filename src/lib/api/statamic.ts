@@ -102,7 +102,7 @@ export type ApiSealedReport = {
 
 export type ApiDomainKey = "nervous" | "movement" | "metabolism" | "evidence" | "mindset";
 
-/** GET api/scoring-config (not wrapped in `data`), trimmed to what the app reads: the version and display copy. */
+/** GET api/scoring-config (not wrapped in `data`), trimmed to what the app reads: the version, display copy and the HRV re-take lines. */
 export type ApiScoringConfig = {
   version: string;
   schema?: number;
@@ -110,6 +110,10 @@ export type ApiScoringConfig = {
   cohorts: { set: string; tiers: { min: number; max?: number; name: string; meaning?: string }[] };
   display?: { scoreLabel?: string; framing?: string; missing?: string; flagsFraming?: string };
   validation?: Record<string, { min?: number; max?: number }>;
+  /** HRV rows by sex: [age_max, p2, just_below_from, in_range_from, in_range_to, retake_above]. Read only for the re-take prompt (lib/checks). */
+  hrv?: { F?: (number | null)[][]; M?: (number | null)[][] };
+  /** Sit-to-stand rows by sex: [age_max, p10, p25, p75]. Read only to query an implausible count (lib/checks). */
+  sts?: { F?: number[][]; M?: number[][] };
 };
 
 /** One scored component of an area (a measured test or a questionnaire), as the backend presents it. */
@@ -290,6 +294,8 @@ export const endpoints = {
   form: (handle: string) => `api/forms/${encodeURIComponent(handle)}`,
   submitForm: (handle: string) => `api/form/${encodeURIComponent(handle)}/submit`,
   formSubmission: (handle: string) => `api/form/${encodeURIComponent(handle)}/submission`,
+  // Baseline and Week-8 values side by side for every protocol form, for the lead token's guest.
+  formProgress: "api/form/progress",
   scoringConfig: "api/scoring-config",
   participantScore: (id: number) => `api/participants/${id}/score`,
   participantReport: (id: number, phase: "baseline" | "week8") => `api/participants/${id}/report/${phase}`,
@@ -465,6 +471,27 @@ export async function getFormSubmission(handle: string, token: string): Promise<
     if (!res.ok) return null;
     const body = (await res.json()) as { submission?: { values?: ProtocolSubmissionValues } | null };
     return body.submission?.values ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The guest's Baseline values for one protocol form, from GET api/form/progress with a Week-8 lead
+ * token; null when there is no Baseline entry for it or the API can't be asked. The retest checks
+ * readings that shouldn't change (height) against them.
+ */
+export async function getBaselineValues(handle: string, token: string): Promise<ProtocolSubmissionValues | null> {
+  if (!apiConfigured()) return null;
+  try {
+    const res = await fetch(apiUrl(endpoints.formProgress), {
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { forms?: Record<string, { baseline?: { values?: ProtocolSubmissionValues } | null }> };
+    return body.forms?.[handle]?.baseline?.values ?? null;
   } catch {
     return null;
   }

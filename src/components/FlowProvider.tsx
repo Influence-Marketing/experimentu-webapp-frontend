@@ -36,8 +36,8 @@ type FlowContextValue = {
   ) => void;
   /** Forgets a token the server rejected, so the next intake submit fetches a new one. */
   clearAuthToken: () => void;
-  /** Holds the token from a /retest link until the Week-8 lead is accepted. */
-  setRetestToken: (token: string | null) => void;
+  /** Holds the token from a /retest link, and the Baseline age it came with, until the Week-8 lead is accepted. */
+  setRetestToken: (token: string | null, baselineAge?: number | null) => void;
   /** Opens (or reuses) this session's entry; its score arrives from the API on the score page. */
   completeProtocols: () => Entry;
   currentEntry: Entry | null;
@@ -172,6 +172,7 @@ export function FlowProvider({ children }: { children: React.ReactNode }) {
         participantId: lead ? lead.participantId : prev.participantId,
         // The retest link is single use: the accepted lead consumed it.
         retestToken: lead ? null : prev.retestToken,
+        retestBaselineAge: lead ? null : prev.retestBaselineAge,
         // A new intake gets its own entry rather than updating the last session's, and starts
         // remembering its steps afresh.
         currentEntryId: lead ? null : prev.currentEntryId,
@@ -185,8 +186,13 @@ export function FlowProvider({ children }: { children: React.ReactNode }) {
     setFlow((prev) => ({ ...prev, authToken: null }));
   }, []);
 
-  const setRetestToken = useCallback((token: string | null) => {
-    setFlow((prev) => ({ ...prev, retestToken: token, participant: token ? { ...prev.participant, phase: "week8" } : prev.participant }));
+  const setRetestToken = useCallback((token: string | null, baselineAge: number | null = null) => {
+    setFlow((prev) => ({
+      ...prev,
+      retestToken: token,
+      retestBaselineAge: token ? baselineAge : null,
+      participant: token ? { ...prev.participant, phase: "week8" } : prev.participant,
+    }));
   }, []);
 
   const completeProtocols = useCallback(() => {

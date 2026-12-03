@@ -99,3 +99,21 @@
 
 /* Intake: asking for the retest link by email (shown while the link is required). */
 .retest-link-request{margin:12px 0 20px}.retest-link-request .ghost-btn{min-height:44px;padding:0 18px}.retest-link-request p{margin:10px 0 0}
+
+/* Protocols: a reading read back another way (height in feet and inches), and the double-checks on
+   readings that are allowed but unlikely (lib/checks). A check is fixed or confirmed before saving. */
+.field-echo{margin:8px 0 0;font-family:var(--mono);font-size:.66rem;letter-spacing:.06em;color:var(--muted)}
+.field-echo.baseline-hint{margin-top:4px;color:var(--ink-soft)}
+.field-callout{margin:8px 0 0;font-size:.85rem;font-weight:700;line-height:1.45;color:var(--ink)}
+.has-check .num-field{box-shadow:0 0 0 2px rgba(194,136,64,.6)}
+.check-note{margin-top:14px;padding:14px 16px;border-radius:12px;border:1px solid rgba(194,136,64,.55);border-left:3px solid var(--gold);background:#c288400f}
+.check-note.confirmed{border-color:var(--hairline);border-left-color:var(--hairline-strong);background:transparent}
+.check-message{margin:0;font-size:.9rem;line-height:1.55;color:var(--ink-soft)}
+.check-note.confirmed .check-message{color:var(--muted)}
+.check-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:10px}
+.check-fix{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--gold-deep);background:var(--paper-2);color:var(--ink);font:500 .72rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+.check-fix:hover{background:#c288401f}
+.check-fix:focus-visible{outline:3px solid var(--gold-deep);outline-offset:2px}
+.check-confirm{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-family:var(--mono);font-size:.66rem;letter-spacing:.06em;color:var(--ink-soft)}
+.check-confirm input{width:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--ink);cursor:pointer}
+.form-warning{font-family:var(--mono);font-size:.64rem;letter-spacing:.06em;line-height:1.6;color:var(--gold-deep)}

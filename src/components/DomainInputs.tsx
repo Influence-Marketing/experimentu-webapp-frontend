@@ -1,7 +1,9 @@
 "use client";
 
-import { numberRange, visibleFields } from "@/lib/fields";
+import type { Check } from "@/lib/checks";
+import { keptValue, numberRange, shownValue, visibleFields } from "@/lib/fields";
 import type { DomainInputState, FieldSpec, FieldValue, Protocol } from "@/lib/types";
+import { CheckNote } from "./CheckNote";
 import { FieldLabel } from "./ui/FieldLabel";
 import { NumberField } from "./ui/NumberField";
 import { SegToggle } from "./ui/SegToggle";
@@ -11,6 +13,8 @@ type FieldProps = {
   value: FieldValue | undefined;
   inputs: DomainInputState;
   onChange: (value: FieldValue) => void;
+  /** number: a line under the read-back (the Baseline height at a retest). */
+  note?: string;
 };
 
 function ScaleField({ field, value, onChange }: FieldProps) {
@@ -130,28 +134,45 @@ function UnitsField({ field, value, onChange }: FieldProps) {
   );
 }
 
-function NumberInputField({ field, value, inputs, onChange }: FieldProps) {
+function NumberInputField({ field, value, inputs, onChange, note }: FieldProps) {
   const range = numberRange(field, inputs);
+  const echo = field.echo?.(inputs) ?? null;
   const id = `field-${field.handle}`;
   const aria = field.opt ? `${field.label} ${field.opt}` : field.label;
+  // A field kept in a smaller unit (HRV: typed in seconds, kept and sent in milliseconds).
+  const shown = typeof value === "number" ? shownValue(field, value) : null;
+  // 32 typed into the seconds box is most likely the strap's milliseconds.
+  const asKept = field.scale && shown !== null && shown > range.max && shown >= range.min * field.scale && shown <= range.max * field.scale;
+  const rangeMessage = asKept
+    ? `Enter the reading in ${range.unit}, between ${range.min} and ${range.max}. ${shown} ms is ${shownValue(field, shown)} ${range.unit}.`
+    : undefined;
   return (
     <div className="field-block">
       <FieldLabel label={field.label} opt={field.opt} htmlFor={id} />
       <NumberField
         id={id}
-        value={typeof value === "number" ? value : null}
-        onChange={onChange}
+        value={shown}
+        onChange={(v) => onChange(v === null ? null : keptValue(field, v))}
         min={range.min}
         max={range.max}
         step={range.step}
         unit={range.unit}
         placeholder={range.placeholder}
         ariaLabel={aria}
+        rangeMessage={rangeMessage}
       />
+      {field.callout ? <p className="field-callout">{field.callout}</p> : null}
+      {echo ? (
+        <p className="field-echo" aria-live="polite">
+          {echo}
+        </p>
+      ) : null}
+      {note ? <p className="field-echo baseline-hint">{note}</p> : null}
       {field.hint ? <p className="field-hint">{field.hint}</p> : null}
     </div>
   );
 }
+
 
 function Field(props: FieldProps) {
   switch (props.field.kind) {
@@ -174,17 +195,30 @@ function Field(props: FieldProps) {
 
 const WIDTH_CLASS: Record<NonNullable<FieldSpec["width"]>, string> = { half: "w-half", third: "w-third", quarter: "w-quarter" };
 
-/** A protocol's groups of fields, with its readouts (waist ÷ height) under the group they come from. */
+/**
+ * A protocol's groups of fields, with its readouts (waist ÷ height) under the group they come from,
+ * and any double-checks on the group's readings under its fields.
+ */
 export function DomainFields({
   protocol,
   inputs,
   onInputs,
+  checks = [],
+  confirmed = new Set<string>(),
+  onConfirm = () => {},
+  hints = {},
 }: {
   protocol: Protocol;
   inputs: DomainInputState;
   onInputs: (next: DomainInputState) => void;
+  checks?: Check[];
+  confirmed?: ReadonlySet<string>;
+  onConfirm?: (key: string, confirmed: boolean) => void;
+  /** A line under a field, by handle (the Baseline height at a retest). */
+  hints?: Record<string, string>;
 }) {
   const shown = new Set(visibleFields(protocol, inputs).map((f) => f.handle));
+  const flagged = new Set(checks.filter((c) => !confirmed.has(c.key)).map((c) => c.field));
   const set = (field: FieldSpec, value: FieldValue) => {
     const next = { ...inputs, [field.handle]: value };
     // Switching units clears the measurements that were entered in the other unit.
@@ -199,14 +233,19 @@ export function DomainFields({
         const fields = group.fields.filter((f) => shown.has(f.handle));
         if (!fields.length) return null;
         const last = gi === protocol.groups.length - 1;
+        const handles = new Set(fields.map((f) => f.handle));
+        const notes = checks.filter((c) => handles.has(c.field));
         return (
           <section className="field-group" key={group.title ?? gi}>
             {group.title ? <h3 className="field-group-title">{group.title}</h3> : null}
             {group.note ? <p className="field-group-note">{group.note}</p> : null}
             <div className="field-grid">
               {fields.map((field) => (
-                <div key={field.handle} className={field.width ? WIDTH_CLASS[field.width] : "w-full"}>
-                  <Field field={field} value={inputs[field.handle]} inputs={inputs} onChange={(v) => set(field, v)} />
+                <div
+                  key={field.handle}
+                  className={`${field.width ? WIDTH_CLASS[field.width] : "w-full"}${flagged.has(field.handle) ? " has-check" : ""}`}
+                >
+                  <Field field={field} value={inputs[field.handle]} inputs={inputs} onChange={(v) => set(field, v)} note={hints[field.handle]} />
                 </div>
               ))}
             </div>
@@ -225,6 +264,15 @@ export function DomainFields({
                   );
                 })
               : null}
+            {notes.map((check) => (
+              <CheckNote
+                key={check.key}
+                check={check}
+                confirmed={confirmed.has(check.key)}
+                onConfirm={onConfirm}
+                onFix={(patch) => onInputs({ ...inputs, ...patch })}
+              />
+            ))}
           </section>
         );
       })}

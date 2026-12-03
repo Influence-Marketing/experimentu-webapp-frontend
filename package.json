@@ -9,7 +9,8 @@
     "lint": "eslint",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-    "test:member-sign-in": "node --test scripts/test-member-sign-in.cjs"
+    "test:member-sign-in": "node --test scripts/test-member-sign-in.cjs",
+    "test:checks": "node --test scripts/test-checks.cjs"
   },
   "dependencies": {
     "html-to-image": "1.11.13",

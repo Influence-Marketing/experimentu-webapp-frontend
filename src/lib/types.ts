@@ -41,6 +41,16 @@ export type FieldSpec = {
   byUnit?: Record<MeasureUnit, UnitRange>;
   /** Shown only when this returns true (e.g. a reading behind its toggle). */
   showIf?: (inputs: DomainInputState) => boolean;
+  /** number: the entered value read back another way under the field (height in feet and inches). */
+  echo?: (inputs: DomainInputState) => string | null;
+  /**
+   * number: typed and shown in a larger unit than it is kept and sent in; the value kept is the one on
+   * screen times this (HRV: seconds on screen, milliseconds in the payload, 1000). unit, min, max, step
+   * and placeholder are in the unit on screen.
+   */
+  scale?: number;
+  /** A line in bold under the field (HRV: how seconds become milliseconds). */
+  callout?: string;
 };
 
 export type FieldGroup = { title?: string; note?: string; fields: FieldSpec[] };
@@ -73,6 +83,8 @@ export type Protocol = {
   notScored?: string;
   /** Enough is entered to submit: mirrors the backend's required_without rules. */
   complete: (inputs: DomainInputState) => boolean;
+  /** Why the area will come out not scored with no reason picked: its optional test left blank. */
+  unscoredBecause?: (inputs: DomainInputState) => string | null;
   /** Values the app fills in itself on submit (implied toggles, readouts). */
   derivePayload?: (inputs: DomainInputState) => DomainInputState;
 };
@@ -223,6 +235,8 @@ export type FlowState = {
   participantId: number | null;
   /** The signed retest link's token, held from /retest until the Week-8 lead is accepted. */
   retestToken: string | null;
+  /** The guest's age at Baseline, from the retest link, held with its token: a Week-8 age is checked against it. */
+  retestBaselineAge?: number | null;
   /** The last step page (protocol, score or report) visited this session, reopened on return. */
   resumePath: string | null;
 };

@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getFormSubmission, LEAD_FORM, submitForm } from "@/lib/api/statamic";
+import { getBaselineValues, getFormSubmission, LEAD_FORM, submitForm } from "@/lib/api/statamic";
+import { baselineHints, plausibilityChecks } from "@/lib/checks";
 import { fromProtocolValues, rangeIssues, toProtocolPayload } from "@/lib/fields";
 import { intakeComplete } from "@/lib/storage";
-import type { DomainId } from "@/lib/types";
+import type { DomainId, DomainInputState } from "@/lib/types";
 import { useContent } from "./ContentProvider";
 import { useFlow } from "./FlowProvider";
 import { DomainFields } from "./DomainInputs";
@@ -14,7 +15,7 @@ import { SubmissionNoticeDialog, type SubmissionNotice } from "./SubmissionNotic
 
 export function ProtocolScreen({ domainId }: { domainId: DomainId }) {
   const router = useRouter();
-  const { config } = useContent();
+  const { config, scoring } = useContent();
   const { flow, setDomainInputs, markSubmitted, clearAuthToken, ready } = useFlow();
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<SubmissionNotice | null>(null);
@@ -24,8 +25,31 @@ export function ProtocolScreen({ domainId }: { domainId: DomainId }) {
   const total = config.protocols.length;
   const inputs = useMemo(() => flow.inputs[protocol.id] || {}, [flow.inputs, protocol.id]);
   const issues = useMemo(() => rangeIssues(protocol, inputs), [protocol, inputs]);
-  const notScored = protocol.notScored ? inputs[protocol.notScored] : null;
-  const canContinue = useMemo(() => protocol.complete(inputs) && issues.length === 0, [protocol, inputs, issues]);
+  // A reason picked, or (once the rest is in) an optional test left blank.
+  const notScored =
+    (protocol.notScored ? inputs[protocol.notScored] : null) || (protocol.complete(inputs) ? protocol.unscoredBecause?.(inputs) : null) || null;
+  // At a Week-8 retest, this protocol's Baseline answers, for readings that shouldn't change (height).
+  const [baseline, setBaseline] = useState<DomainInputState | null>(null);
+  // Readings that are allowed but unlikely: each is fixed or confirmed before the protocol is saved.
+  const { age, sex } = flow.participant;
+  const checks = useMemo(
+    () =>
+      issues.length
+        ? []
+        : plausibilityChecks(protocol, inputs, { age, sex, hrv: scoring?.hrv ?? null, sts: scoring?.sts ?? null, baseline }),
+    [protocol, inputs, issues, age, sex, scoring, baseline],
+  );
+  const hints = useMemo(() => baselineHints(protocol, baseline), [protocol, baseline]);
+  const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(() => new Set());
+  const confirm = (key: string, yes: boolean) =>
+    setConfirmed((prev) => {
+      const next = new Set(prev);
+      if (yes) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  const unconfirmed = checks.filter((c) => !confirmed.has(c.key)).length;
+  const canContinue = protocol.complete(inputs) && issues.length === 0 && unconfirmed === 0;
 
   const allowed = intakeComplete(flow.participant) && flow.submissions[LEAD_FORM] != null;
 
@@ -52,6 +76,20 @@ export function ProtocolScreen({ domainId }: { domainId: DomainId }) {
       cancelled = true;
     };
   }, [ready, allowed, flow.authToken, protocol, setDomainInputs]);
+
+  // Only Metabolism has a Baseline-checked reading so far (height), so only it asks for the Baseline.
+  const wantsBaseline = flow.participant.phase === "week8" && protocol.id === "metabolism";
+  useEffect(() => {
+    setBaseline(null);
+    if (!ready || !allowed || !wantsBaseline || !flow.authToken) return;
+    let cancelled = false;
+    getBaselineValues(protocol.form.handle, flow.authToken).then((values) => {
+      if (!cancelled && values) setBaseline(fromProtocolValues(protocol, values));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, allowed, wantsBaseline, flow.authToken, protocol]);
 
   if (!ready || !allowed) return null;
 
@@ -120,6 +158,10 @@ export function ProtocolScreen({ domainId }: { domainId: DomainId }) {
             edited.current = true;
             setDomainInputs(protocol.id, next);
           }}
+          checks={checks}
+          confirmed={confirmed}
+          onConfirm={confirm}
+          hints={hints}
         />
       </div>
       {notScored ? (
@@ -131,6 +173,12 @@ export function ProtocolScreen({ domainId }: { domainId: DomainId }) {
       {issues.length ? (
         <p className="form-error" role="alert">
           {issues[0].message}
+        </p>
+      ) : unconfirmed ? (
+        <p className="form-warning" role="status">
+          {unconfirmed === 1
+            ? "One reading needs a second look above: fix it, or tick “It’s correct as entered”."
+            : `${unconfirmed} readings need a second look above: fix each one, or tick “It’s correct as entered”.`}
         </p>
       ) : null}
       <div className="btn-row rise" style={{ "--i": 5 }}>

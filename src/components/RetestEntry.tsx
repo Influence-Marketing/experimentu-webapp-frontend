@@ -61,7 +61,7 @@ export function RetestEntry({ token }: { token: string }) {
         ...(guest ? { firstName: guest.first_name, age: guest.age } : {}),
         ...(guest?.email ? { email: guest.email } : {}),
       });
-      setRetestToken(token);
+      setRetestToken(token, typeof guest?.age === "number" ? guest.age : null);
       setState({ kind: "ready", retest: result.retest });
     });
     return () => {

@@ -16,6 +16,13 @@ export function numberRange(field: FieldSpec, inputs: DomainInputState) {
   return { min: field.min ?? 0, max: field.max ?? 999, placeholder: field.placeholder ?? "", unit: field.unit ?? "", step: field.step ?? 1 };
 }
 
+/**
+ * A number field's kept value as it is shown and typed, and back (HRV: 32 ms is 0.032 seconds). Rounded
+ * so 0.057 seconds is kept as 57 ms, not 57.00000000000001.
+ */
+export const shownValue = (field: FieldSpec, kept: number) => (field.scale ? Number((kept / field.scale).toFixed(9)) : kept);
+export const keptValue = (field: FieldSpec, shown: number) => (field.scale ? Number((shown * field.scale).toFixed(6)) : shown);
+
 export function visibleFields(protocol: Protocol, inputs: DomainInputState): FieldSpec[] {
   return protocol.groups.flatMap((g) => g.fields).filter((f) => !f.showIf || f.showIf(inputs));
 }
@@ -24,8 +31,9 @@ export function rangeIssues(protocol: Protocol, inputs: DomainInputState): Range
   const issues: RangeIssue[] = [];
   for (const field of visibleFields(protocol, inputs)) {
     if (field.kind !== "number") continue;
-    const value = inputs[field.handle];
-    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    const kept = inputs[field.handle];
+    if (typeof kept !== "number" || !Number.isFinite(kept)) continue;
+    const value = shownValue(field, kept);
     const { min, max, unit } = numberRange(field, inputs);
     if (value < min || value > max) {
       issues.push({ field: field.handle, message: `${field.label}: enter a value between ${min} and ${max}${unit ? ` ${unit}` : ""}.` });

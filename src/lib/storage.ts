@@ -29,6 +29,7 @@ export const emptyFlow = (): FlowState => ({
   authToken: null,
   participantId: null,
   retestToken: null,
+  retestBaselineAge: null,
   resumePath: null,
 });
 
