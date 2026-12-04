@@ -79,7 +79,7 @@ const protocols: Protocol[] = [
     stepTitle: "The protocol",
     howTo: [
       "Ask about heart medication, a pacemaker or an irregular heartbeat: Yes, No or Not sure. Yes and Not sure are recorded, not scored.",
-      "Seated and at rest, before any breathwork: a two-minute HRV reading from the wrist strap, as RMSSD, entered in seconds (1 second = 1,000 milliseconds). Record the seated resting heart rate twice; it is not scored.",
+      "Seated and at rest, before any breathwork: a two-minute HRV reading from the wrist strap, as RMSSD in milliseconds. Record the seated resting heart rate twice; it is not scored.",
       "Answer the two sleep questions about the past month.",
     ],
     form: { handle: "protocol_i_nervous_system" },
@@ -88,24 +88,18 @@ const protocols: Protocol[] = [
       {
         title: "Heart",
         fields: [
-          // Typed in seconds; kept and sent as hrv_ms in milliseconds, which the backend validates (1–300) and scores.
           {
             handle: "hrv_ms",
             kind: "number",
             label: "HRV (RMSSD)",
-            opt: "optional",
-            unit: "seconds",
-            scale: 1000,
-            min: 0.001,
-            max: 0.3,
-            step: 0.001,
-            placeholder: "0.032",
+            unit: "ms",
+            min: 1,
+            max: 300,
+            step: 1,
+            placeholder: "32",
             width: "half",
-            callout: "1 second = 1,000 milliseconds, so 32 ms is 0.032 seconds.",
-            echo: (i) => {
-              const ms = num(i.hrv_ms);
-              return ms === null ? null : `Sent as ${Math.round(ms * 1000) / 1000} milliseconds`;
-            },
+            // The resting heart rate (bpm) is asked for below; this box is not for it.
+            callout: "HRV is heart rate variability, not bpm.",
           },
           {
             handle: "hr_not_scored",
@@ -136,10 +130,8 @@ const protocols: Protocol[] = [
         ],
       },
     ],
-    // Required as on the 21 November import sheet (the columns filled for every guest), except the HRV
-    // reading: optional here (3 December), with no reason needed. Without it the area is not scored.
-    complete: (i) => num(i.sleep_hours) !== null && has(i.sleep_quality),
-    unscoredBecause: (i) => (num(i.hrv_ms) === null && !has(i.hr_not_scored) ? "no HRV reading" : null),
+    // The HRV reading is the test: the seated resting heart rate is recorded only and does not stand in for it.
+    complete: (i) => (num(i.hrv_ms) !== null || has(i.hr_not_scored)) && num(i.sleep_hours) !== null && has(i.sleep_quality),
   },
   {
     id: "movement",

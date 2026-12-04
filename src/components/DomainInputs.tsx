@@ -1,7 +1,7 @@
 "use client";
 
 import type { Check } from "@/lib/checks";
-import { keptValue, numberRange, shownValue, visibleFields } from "@/lib/fields";
+import { numberRange, visibleFields } from "@/lib/fields";
 import type { DomainInputState, FieldSpec, FieldValue, Protocol } from "@/lib/types";
 import { CheckNote } from "./CheckNote";
 import { FieldLabel } from "./ui/FieldLabel";
@@ -139,27 +139,19 @@ function NumberInputField({ field, value, inputs, onChange, note }: FieldProps) 
   const echo = field.echo?.(inputs) ?? null;
   const id = `field-${field.handle}`;
   const aria = field.opt ? `${field.label} ${field.opt}` : field.label;
-  // A field kept in a smaller unit (HRV: typed in seconds, kept and sent in milliseconds).
-  const shown = typeof value === "number" ? shownValue(field, value) : null;
-  // 32 typed into the seconds box is most likely the strap's milliseconds.
-  const asKept = field.scale && shown !== null && shown > range.max && shown >= range.min * field.scale && shown <= range.max * field.scale;
-  const rangeMessage = asKept
-    ? `Enter the reading in ${range.unit}, between ${range.min} and ${range.max}. ${shown} ms is ${shownValue(field, shown)} ${range.unit}.`
-    : undefined;
   return (
     <div className="field-block">
       <FieldLabel label={field.label} opt={field.opt} htmlFor={id} />
       <NumberField
         id={id}
-        value={shown}
-        onChange={(v) => onChange(v === null ? null : keptValue(field, v))}
+        value={typeof value === "number" ? value : null}
+        onChange={onChange}
         min={range.min}
         max={range.max}
         step={range.step}
         unit={range.unit}
         placeholder={range.placeholder}
         ariaLabel={aria}
-        rangeMessage={rangeMessage}
       />
       {field.callout ? <p className="field-callout">{field.callout}</p> : null}
       {echo ? (

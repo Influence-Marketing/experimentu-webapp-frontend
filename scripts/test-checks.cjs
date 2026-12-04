@@ -32,14 +32,12 @@ const run = (id, inputs, ctx = woman(52)) => plausibilityChecks(protocolsConfig.
 const fields = (checks) => checks.map((c) => c.field);
 const metabolismField = (handle) => protocolsConfig.protocols.find((p) => p.id === 'metabolism').groups.flatMap((g) => g.fields).find((f) => f.handle === handle);
 
-test('each screen asks for the columns the import sheet fills for every guest, except HRV', () => {
+test('each screen asks for the columns the import sheet fills for every guest', () => {
   const complete = (id, inputs) => protocolsConfig.protocols.find((p) => p.id === id).complete(inputs);
-  const nervous = protocolsConfig.protocols.find((p) => p.id === 'nervous');
-  assert.equal(complete('nervous', { sleep_hours: 7, sleep_quality: 'good' }), true); // HRV left blank
+  assert.equal(complete('nervous', { hrv_ms: 40, sleep_hours: 7, sleep_quality: 'good' }), true);
+  assert.equal(complete('nervous', { sleep_hours: 7, sleep_quality: 'good' }), false); // HRV needed
+  assert.equal(complete('nervous', { hr_not_scored: 'no reading', sleep_hours: 7, sleep_quality: 'good' }), true); // or a reason
   assert.equal(complete('nervous', { hrv_ms: 40, sleep_hours: 7 }), false); // sleep quality still needed
-  assert.equal(nervous.unscoredBecause({ sleep_hours: 7, sleep_quality: 'good' }), 'no HRV reading');
-  assert.equal(nervous.unscoredBecause({ hrv_ms: 40 }), null);
-  assert.equal(nervous.unscoredBecause({ hr_not_scored: 'pacemaker' }), null);
   const movement = { full_stands_in_30_seconds: 14, grip_1: 28, activity_days: 3, activity_minutes: 30, strength_days: 1 };
   assert.equal(complete('movement', movement), true); // squeezes 2 and 3 blank, as on the sheet
   assert.equal(complete('movement', { ...movement, strength_days: undefined }), false);
@@ -49,24 +47,17 @@ test('each screen asks for the columns the import sheet fills for every guest, e
   assert.equal(complete('evidence', {}), false);
 });
 
-test('HRV is typed in seconds but kept, sent and read back in milliseconds', () => {
-  const { shownValue, keptValue, rangeIssues, toProtocolPayload, fromProtocolValues } = load(path.join(root, 'src/lib/fields.ts'));
+test('HRV is typed and sent in milliseconds, with a line that it is not bpm', () => {
+  const { rangeIssues, toProtocolPayload } = load(path.join(root, 'src/lib/fields.ts'));
   const nervous = protocolsConfig.protocols.find((p) => p.id === 'nervous');
   const hrv = nervous.groups.flatMap((g) => g.fields).find((f) => f.handle === 'hrv_ms');
-  assert.equal(keptValue(hrv, 0.032), 32);
-  assert.equal(keptValue(hrv, 0.057), 57); // not 57.00000000000001
-  assert.equal(keptValue(hrv, 0.0325), 32.5);
-  assert.equal(shownValue(hrv, 32), 0.032);
-  assert.equal(shownValue(hrv, 300), 0.3);
-  const inputs = { hrv_ms: keptValue(hrv, 0.032), sleep_hours: 7, sleep_quality: 'good' };
-  assert.equal(toProtocolPayload(nervous, inputs).hrv_ms, 32); // the payload is in milliseconds
-  assert.equal(fromProtocolValues(nervous, { hrv_ms: '47' }).hrv_ms, 47); // a saved reading comes back in milliseconds
-  assert.deepEqual(rangeIssues(nervous, inputs), []);
-  assert.deepEqual(rangeIssues(nervous, { hrv_ms: 300 }), []); // 0.3 seconds, the top
-  assert.match(rangeIssues(nervous, { hrv_ms: keptValue(hrv, 32) })[0].message, /between 0.001 and 0.3 seconds/); // milliseconds typed as seconds
-  assert.equal(hrv.echo({ hrv_ms: 32 }), 'Sent as 32 milliseconds');
-  assert.match(hrv.callout, /1 second = 1,000 milliseconds/);
-  assert.match(run('nervous', { hrv_ms: 80 }, woman(61))[0].message, /^0\.08 seconds \(80 ms\) is above 0\.079 seconds \(79 ms\)/);
+  assert.equal(hrv.unit, 'ms');
+  assert.equal(hrv.opt, undefined); // required, not marked optional
+  assert.equal(toProtocolPayload(nervous, { hrv_ms: 32, sleep_hours: 7, sleep_quality: 'good' }).hrv_ms, 32);
+  assert.deepEqual(rangeIssues(nervous, { hrv_ms: 300 }), []);
+  assert.match(rangeIssues(nervous, { hrv_ms: 301 })[0].message, /between 1 and 300 ms/);
+  assert.equal(hrv.callout, 'HRV is heart rate variability, not bpm.');
+  assert.match(run('nervous', { hrv_ms: 80 }, woman(61))[0].message, /^80 ms is above 79 ms, the re-take line/);
 });
 
 test('waist ÷ height rounds halves up on the entered digits, as the backend scores it', () => {

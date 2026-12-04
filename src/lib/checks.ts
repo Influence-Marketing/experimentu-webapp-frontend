@@ -44,8 +44,6 @@ function ageRow<T extends (number | null)[]>(table: Partial<Record<Sex, T[]>> | 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 /** 6.5, 7, 28.1: one decimal at most, no trailing zero. */
 const show = (n: number) => String(Math.round(n * 10) / 10);
-/** HRV milliseconds as the seconds typed on the screen: 80 → "0.08". */
-const seconds = (ms: number) => String(Number((ms / 1000).toFixed(4)));
 const LB_TO_KG = 0.45359237;
 /** Pounds to kilograms on the grip field's half-kilogram step. */
 const lbToKg = (lb: number) => Math.round(lb * LB_TO_KG * 2) / 2;
@@ -68,13 +66,13 @@ function nervous(i: DomainInputState, ctx: CheckContext): Check[] {
       out.push({
         key: `hrv-retake:${hrv}`,
         field: "hrv_ms",
-        message: `${seconds(hrv)} seconds (${show(hrv)} ms) is above ${seconds(retake)} seconds (${retake} ms), the re-take line for ${who}. A reading this high is more often an irregular rhythm or a loose strap than fitness. Take it again now; if it repeats, keep it and Nervous System will show as not scored.`,
+        message: `${show(hrv)} ms is above ${retake} ms, the re-take line for ${who}. A reading this high is more often an irregular rhythm or a loose strap than fitness. Take it again now; if it repeats, keep it and Nervous System will show as not scored.`,
       });
     } else if (typeof p2 === "number" && ms < p2) {
       out.push({
         key: `hrv-low:${hrv}`,
         field: "hrv_ms",
-        message: `${seconds(hrv)} seconds (${show(hrv)} ms) is under ${seconds(p2)} seconds (${p2} ms), lower than 98 in 100 ${who}. Take it again now; if it repeats, keep it and it will be flagged for follow-up.`,
+        message: `${show(hrv)} ms is under ${p2} ms, lower than 98 in 100 ${who}. Take it again now; if it repeats, keep it and it will be flagged for follow-up.`,
       });
     }
   }

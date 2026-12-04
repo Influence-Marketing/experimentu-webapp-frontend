@@ -43,13 +43,7 @@ export type FieldSpec = {
   showIf?: (inputs: DomainInputState) => boolean;
   /** number: the entered value read back another way under the field (height in feet and inches). */
   echo?: (inputs: DomainInputState) => string | null;
-  /**
-   * number: typed and shown in a larger unit than it is kept and sent in; the value kept is the one on
-   * screen times this (HRV: seconds on screen, milliseconds in the payload, 1000). unit, min, max, step
-   * and placeholder are in the unit on screen.
-   */
-  scale?: number;
-  /** A line in bold under the field (HRV: how seconds become milliseconds). */
+  /** A line in bold under the field (HRV: that it is heart rate variability, not bpm). */
   callout?: string;
 };
 
@@ -83,8 +77,6 @@ export type Protocol = {
   notScored?: string;
   /** Enough is entered to submit: mirrors the backend's required_without rules. */
   complete: (inputs: DomainInputState) => boolean;
-  /** Why the area will come out not scored with no reason picked: its optional test left blank. */
-  unscoredBecause?: (inputs: DomainInputState) => string | null;
   /** Values the app fills in itself on submit (implied toggles, readouts). */
   derivePayload?: (inputs: DomainInputState) => DomainInputState;
 };

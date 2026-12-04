@@ -25,9 +25,7 @@ export function ProtocolScreen({ domainId }: { domainId: DomainId }) {
   const total = config.protocols.length;
   const inputs = useMemo(() => flow.inputs[protocol.id] || {}, [flow.inputs, protocol.id]);
   const issues = useMemo(() => rangeIssues(protocol, inputs), [protocol, inputs]);
-  // A reason picked, or (once the rest is in) an optional test left blank.
-  const notScored =
-    (protocol.notScored ? inputs[protocol.notScored] : null) || (protocol.complete(inputs) ? protocol.unscoredBecause?.(inputs) : null) || null;
+  const notScored = protocol.notScored ? inputs[protocol.notScored] : null;
   // At a Week-8 retest, this protocol's Baseline answers, for readings that shouldn't change (height).
   const [baseline, setBaseline] = useState<DomainInputState | null>(null);
   // Readings that are allowed but unlikely: each is fixed or confirmed before the protocol is saved.
